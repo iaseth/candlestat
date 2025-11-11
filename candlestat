@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+
+import json
+import sys
+from datetime import datetime, timezone, timedelta
+from collections import defaultdict
+
+
+
+# Define IST timezone (UTC+5:30)
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def main():
+    if len(sys.argv) < 2:
+        print("Usage: python count_candles_per_day.py <path_to_json>")
+        sys.exit(1)
+
+    json_path = sys.argv[1]
+
+    # Load JSON file
+    try:
+        with open(json_path, 'r') as f:
+            data = json.load(f)
+    except Exception as e:
+        print(f"Error reading JSON file: {e}")
+        sys.exit(1)
+
+    # Validate structure
+    data_obj = data.get("data")
+    if not data_obj or "t" not in data_obj:
+        print("Error: JSON must contain a 'data' object with a 't' array.")
+        sys.exit(1)
+
+    timestamps = data_obj["t"]
+    if not isinstance(timestamps, list) or not timestamps:
+        print("Error: 't' must be a non-empty list of timestamps.")
+        sys.exit(1)
+
+    # Group timestamps by day (in IST)
+    day_data = defaultdict(list)
+
+    for t in timestamps:
+        try:
+            ts = int(t)
+            if ts > 1e12:  # if timestamp in milliseconds
+                ts /= 1000
+            dt_utc = datetime.fromtimestamp(ts, tz=timezone.utc)
+            dt_ist = dt_utc.astimezone(IST)
+            day_str = dt_ist.strftime("%Y-%m-%d")
+            day_data[day_str].append(dt_ist)
+        except Exception:
+            continue
+
+    # Print results
+    print("Candles per day (IST):")
+    for day in sorted(day_data.keys()):
+        dts = sorted(day_data[day])
+        count = len(dts)
+        weekday = dts[0].strftime("%A")
+        start_time = dts[0].strftime("%I:%M %p")  # 12-hour format with AM/PM
+        end_time = dts[-1].strftime("%I:%M %p")
+        print(f"{day} -- {weekday:10} -- {count} candles -- {start_time} → {end_time}")
+
+if __name__ == "__main__":
+    main()
